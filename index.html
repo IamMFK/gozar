@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Gozar</title>
-  <style>
+  <script type="text/javascript" src="https://gc.kis.v2.scr.kaspersky-labs.com/FD126C42-EBFA-4E12-B309-BB3FDD723AC1/main.js?attr=jZFusE9kCWbuqz9wZjLzaVPzH9OEi8mxfy4UCUxfG0ImhyN4fMVCCkvPhpKVdEnIX2GAQFlbusg8LxWH9Cunj6ZIxOKkpiadqrQ56690hG6OhsNS6HN4en71zKVa2YwhvLVLYKwRvpxv-KTTEzYl3WlKw09V-McQUqSGZtzWuCzTC25sDUbGUfD4xX-CkVUQyd7fRFryWEamC3R5bs56xGIxDttQFqrVk4VRQd4HV6gyMUu0AWTj66ususfEjUPwkJqkCcN8Bd5ENdwWIrVEbgPir0lHkVDqNp1fss-gIxzM7d1gA37d27eYhmf9gt55qYft6YsY4xEuTbYPQw7TeHSzV3uTkmtwGn7DhafFXaLlpwmoD4upSY47IyIri3tZNdDIdBfTVGiV04VstwKvunvF_ppVyiE_gogqWqYDnyV8qBecRobf7lVecw5cm4--RPg0zd_kBWcBkh7D9ZdX_bAgitMmlfhWOmHsp__Q3J-qGficF40-54CATd062eCgqEqinhBqUyp67foKeJJWBKskpVr-2h1dB7ohxRtTuxN4ZXBPBVyw1h4dPyQbOEIH" charset="UTF-8"></script><link rel="stylesheet" crossorigin="anonymous" href="https://gc.kis.v2.scr.kaspersky-labs.com/E3E8934C-235A-4B0E-825A-35A08381A191/abn/main.css?attr=aHR0cHM6Ly9nYXBncHQuaXIvYXBpL3YxL2NvZGVfaW50ZXJwcmV0ZXIvdjIuN1h4TThtUXZjc1IwZFJQY0pGYThUaE81VFNsakppa3BuSE1kZndnZDhnRjVWdFRRLzA2ZDI3ODNlLWM4ZjItNGFkYS04MDM3LWY1MTBlNWQzNTcyYS8uZUp3TnpHRU9naUFZQU5DNzhEc2NZUVRyQUsyNXVkSmM2NTlqZkNBa2drc3lXLXZ1ZVlEM3Z1ZzE2U2M2b0psbV9MNlVZcWhtTmRVRTZvc3FqbEkwOXN5YXEzOFVyaF9EcVFUejdrQjBSM1pMVFlVMlNGbVoyaFI3SGRhQzdJRnlrV3VzaEtGNEowRmlRWEtPRGRzU3pTQm5uTXJWR09kMU84cGtWLUlDNklYaklTWVhBNDdCZnpLYkJvOS1mNEJGTUtzOjF4ZURETzprWHk1enFVTDU2UE5kUnRhdmlpM0dSYk1aRXBqR0dDMk4ycHZHTWFhYnEwL2luZGV4Ny1tb3Rpb24tb25seS5odG1s"/><style>
     * {
       box-sizing: border-box;
       user-select: none;
@@ -141,6 +141,8 @@
   const GROUND_Y = 430;
   let gameSpeed = 6;
   const FIXED_DT = 1000 / 60;
+  const MAX_FRAME_DELTA = FIXED_DT * 3;
+  let lastHudKey = '';
   let accumulator = 0;
   let previousFrameTime = null;
   let simulationTime = 0;
@@ -206,22 +208,31 @@
       });
     }
   }
-  function handleDust() {
-    dustParticles.forEach(p => {
+  function updateDust() {
+    for (let i = dustParticles.length - 1; i >= 0; i--) {
+      const p = dustParticles[i];
+      p.prevX = p.x;
+      p.prevY = p.y;
+      p.prevLife = p.life;
       p.x += p.vx;
       p.y += p.vy;
-      p.life -= 0.05;
+      p.life = Math.max(0, p.life - 0.05);
+      if (p.prevLife === 0) dustParticles.splice(i, 1);
+    }
+  }
+  function drawDust(alpha) {
+    dustParticles.forEach(p => {
+      const life = p.prevLife + (p.life - p.prevLife) * alpha;
       ctx.save();
-      ctx.fillStyle = `rgba(255, 255, 255, ${Math.max(0, p.life) * 0.85})`;
-      ctx.strokeStyle = `rgba(35, 35, 35, ${Math.max(0, p.life) * 0.9})`;
+      ctx.fillStyle = `rgba(255, 255, 255, ${life * 0.85})`;
+      ctx.strokeStyle = `rgba(35, 35, 35, ${life * 0.9})`;
       ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+      ctx.arc(p.prevX + (p.x - p.prevX) * alpha, p.prevY + (p.y - p.prevY) * alpha, p.size, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
       ctx.restore();
     });
-    dustParticles = dustParticles.filter(p => p.life > 0);
   }
 
   // کاراکتر و Squash & Stretch
@@ -389,7 +400,7 @@
   }
 
   // رندر پس‌زمینه
-  function drawBackground(world, seasonIdx) {
+  function drawBackground(world, seasonIdx, alpha) {
     // شیب آسمان
     const sky = getSkyColors(worldTime);
     const grad = ctx.createLinearGradient(0, 0, 0, GROUND_Y);
@@ -415,22 +426,22 @@
     // کوه‌ها و تپه‌ها
     ctx.fillStyle = seasonIdx === 3 ? 'rgba(230,240,255,0.25)' : 'rgba(255,255,255,0.07)';
     bgMountains.forEach(m => {
-      m.x -= gameSpeed * 0.15;
-      if (m.x + m.w < 0) m.x = 960 + Math.random() * 80;
+      const prevX = m.prevX ?? m.x;
+      const x = prevX + (m.x - prevX) * alpha;
 
       ctx.beginPath();
       if (world === 'geometric') {
-        ctx.moveTo(m.x, GROUND_Y);
-        ctx.lineTo(m.x + m.w / 2, GROUND_Y - m.h);
-        ctx.lineTo(m.x + m.w, GROUND_Y);
+        ctx.moveTo(x, GROUND_Y);
+        ctx.lineTo(x + m.w / 2, GROUND_Y - m.h);
+        ctx.lineTo(x + m.w, GROUND_Y);
       } else if (world === 'fruits') {
         // تپه‌های هندوانه‌ای/گرد
-        ctx.arc(m.x + m.w / 2, GROUND_Y, m.w / 2, Math.PI, 0);
+        ctx.arc(x + m.w / 2, GROUND_Y, m.w / 2, Math.PI, 0);
       } else {
         // Blueprint خطی
         ctx.strokeStyle = 'rgba(77, 208, 225, 0.3)';
         ctx.lineWidth = 2;
-        ctx.strokeRect(m.x, GROUND_Y - m.h, m.w, m.h);
+        ctx.strokeRect(x, GROUND_Y - m.h, m.w, m.h);
       }
       ctx.fill();
     });
@@ -868,6 +879,11 @@
     simulationTime += FIXED_DT;
     if (hitFlashTimer > 0) hitFlashTimer--;
     if (lifeLost && simulationTime - lastLifeReset > 700) lifeLost = false;
+    for (const m of bgMountains) {
+      m.prevX = m.x;
+      m.x -= gameSpeed * 0.15;
+      if (m.x + m.w < 0) m.prevX = m.x = 960 + Math.random() * 80;
+    }
     const currentSeasonIdx = Math.floor(dayCount / 3) % 4;
     if (!isGameOver && hasStarted) {
       const previousWorldTime = worldTime;
@@ -877,6 +893,7 @@
       if (worldTime < previousWorldTime) dayCount++;
       score += .1; gameSpeed = 6 + Math.min(6, score * .005);
       player.update();
+      updateDust();
       spawnCooldown--;
       if (spawnCooldown <= 0) { spawnObstacle(); spawnCooldown = Math.floor(75 + Math.random()*60 - Math.min(30,score*.03)); }
       for (let i=obstacles.length-1;i>=0;i--) {
@@ -890,21 +907,29 @@
 
   function loop(timestamp) {
     if (previousFrameTime === null) previousFrameTime = timestamp;
-    const frameDelta = Math.min(250, timestamp - previousFrameTime); previousFrameTime = timestamp; accumulator += frameDelta;
+    const frameDelta = Math.min(MAX_FRAME_DELTA, timestamp - previousFrameTime);
+    previousFrameTime = timestamp;
+    accumulator += frameDelta;
     while (accumulator >= FIXED_DT) { updateSimulation(); accumulator -= FIXED_DT; }
     const alpha = accumulator / FIXED_DT;
     const currentSeasonIdx = Math.floor(dayCount / 3) % 4;
     const currentWorldIdx = Math.floor(dayCount / 12) % worlds.length;
     const activeWorld = worlds[currentWorldIdx];
-    const currentDay = dayCount + 1;
-    const h = Math.floor(worldTime), m = Math.floor((worldTime % 1) * 60);
-    const timeStr = `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}`;
-    statsEl.innerText = `روز ${currentDay}`;
-    envInfoEl.innerText = `محیط: ${activeWorld.name} | فصل: ${seasons[currentSeasonIdx]} | ساعت: ${timeStr}`;
-    livesEl.innerText = `${'❤️ '.repeat(lives)}${'♡ '.repeat(3-lives)}`.trim();
-    drawBackground(activeWorld.id,currentSeasonIdx); handleWeather(currentSeasonIdx);
+    const hudMinute = Math.floor(worldTime * 60);
+    const hudKey = `${dayCount}:${hudMinute}:${lives}`;
+    if (hudKey !== lastHudKey) {
+      lastHudKey = hudKey;
+      const h = Math.floor(hudMinute / 60), m = hudMinute % 60;
+      const timeStr = `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}`;
+      const dayText = `روز ${dayCount + 1}`;
+      const livesText = `${'❤️ '.repeat(lives)}${'♡ '.repeat(3-lives)}`.trim();
+      if (statsEl.textContent !== dayText) statsEl.textContent = dayText;
+      if (livesEl.textContent !== livesText) livesEl.textContent = livesText;
+      envInfoEl.textContent = `محیط: ${activeWorld.name} | فصل: ${seasons[currentSeasonIdx]} | ساعت: ${timeStr}`;
+    }
+    drawBackground(activeWorld.id,currentSeasonIdx,alpha); handleWeather(currentSeasonIdx);
     if (hasStarted) {
-      drawPlayer(activeWorld.id, alpha); handleDust();
+      drawPlayer(activeWorld.id, alpha); drawDust(alpha);
       obstacles.forEach(obs => drawObstacle(obs, alpha));
     }
     if (hitFlashTimer>0) { ctx.fillStyle=`rgba(255,35,35,${.10*(hitFlashTimer/26)})`;ctx.fillRect(0,0,960,540); }
@@ -937,6 +962,10 @@
     if (e.target.closest && e.target.closest('#sound-button')) return;
     e.preventDefault(); triggerAction();
   }, {passive:false});
+
+  document.addEventListener('visibilitychange', () => {
+    previousFrameTime = null;
+  });
 
   requestAnimationFrame(loop);
 })();
